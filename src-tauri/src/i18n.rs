@@ -59,6 +59,7 @@ define_languages! {
     SimplifiedChinese => "zh-CN",
     Russian => "ru",
     Spanish => "es",
+    Korean => "ko",
 }
 
 impl FromStr for SupportedLanguage {

@@ -23,6 +23,7 @@ export const languageNames = {
     "zh-CN": "简体中文",
     ru: "Русский",
     es: "Español",
+    ko: "한국어",
 } as const;
 
 export type AvailableLanguage = keyof typeof languageNames;
