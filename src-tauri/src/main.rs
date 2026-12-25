@@ -31,6 +31,7 @@ use torrentcache::TorrentCacheHandle;
 
 mod commands;
 mod createtorrent;
+mod diag;
 mod geoip;
 mod integrations;
 mod ipc;
@@ -105,6 +106,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         let mut listener = listener_lock.write().await;
         listener.init().await;
         listener.listen(&app).await.ok();
+        diag::log(&format!("listener ready={}", listener.listening));
 
         if listener.listening {
             let listener_lock1 = listener_lock.clone();
@@ -186,6 +188,7 @@ fn http_clients() -> HttpClients {
 }
 
 fn main() {
+    diag::init();
     let context = tauri::generate_context!();
     let ipc = ipc::Ipc::new();
 
@@ -213,6 +216,7 @@ fn main() {
             commands::create_tray,
             commands::save_text_file,
             commands::load_text_file,
+            diag::diag_log,
         ])
         .manage(ListenerHandle(Arc::new(RwLock::new(ipc))))
         .manage(TorrentCacheHandle::default())

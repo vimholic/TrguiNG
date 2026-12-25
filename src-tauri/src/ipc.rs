@@ -250,28 +250,52 @@ async fn proxy_fetch(
             }
 
             let req_body = req.collect().await?.to_bytes();
+            let rpc_method = serde_json::from_slice::<serde_json::Value>(&req_body)
+                .ok()
+                .and_then(|v| v.get("method").and_then(|m| m.as_str()).map(String::from))
+                .unwrap_or_default();
+            let started = std::time::Instant::now();
 
             match req_builder.body(reqwest::Body::from(req_body.clone())).send().await {
                 Ok(response) => {
                     let is_ok = response.status().is_success();
+                    let status = response.status().as_u16();
+                    let headers_ms = started.elapsed().as_millis();
                     let hyper_response = convert_response(&response);
 
                     let response_bytes = response.bytes().await;
                     if response_bytes.is_err() {
+                        crate::diag::log(&format!("[proxy] {rpc_method} body read error after {}ms", started.elapsed().as_millis()));
                         return Ok(fetch_error(&req_headers));
                     }
                     let response_bytes = response_bytes.unwrap();
+                    let body_ms = started.elapsed().as_millis();
 
                     if is_ok && process {
                         let _ = process_response(app, &response_bytes, req_body.as_ref(), url.as_str(), toast, sound)
                             .await;
                     }
+                    let total_ms = started.elapsed().as_millis();
+                    crate::diag::log_request(
+                        &format!(
+                            "[proxy] {rpc_method} status {status} headers {headers_ms}ms body {body_ms}ms processed {total_ms}ms {} bytes",
+                            response_bytes.len()
+                        ),
+                        total_ms,
+                        !is_ok && status != 409,
+                    );
                     let mut hyper_response =
                         hyper_response.body(make_body(response_bytes)).unwrap();
                     cors(&headers, &mut hyper_response, ALLOW_ORIGINS);
                     Ok(hyper_response)
                 }
                 Err(e) => {
+                    crate::diag::log(&format!(
+                        "[proxy] {rpc_method} FAILED after {}ms timeout={} connect={}",
+                        started.elapsed().as_millis(),
+                        e.is_timeout(),
+                        e.is_connect()
+                    ));
                     if e.is_timeout()
                         || e.source().is_some_and(|s| {
                             s.downcast_ref::<io::Error>()

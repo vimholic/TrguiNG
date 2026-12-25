@@ -20,6 +20,7 @@ import { Box, Flex, Loader, Overlay, Title } from "@mantine/core";
 import classes from "./server.module.css";
 import React, { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { SplitType } from "../config";
+import { diag } from "diag";
 import { ConfigContext, ServerConfigContext } from "../config";
 import type { ServerTorrentData, Torrent } from "../rpc/torrent";
 import { ServerRpcVersionContext, ServerSelectedTorrentsContext, ServerTorrentDataContext } from "../rpc/torrent";
@@ -147,6 +148,19 @@ export function Server({ hostname, tabsRef, toolbarExtra, toggleTabStrip }: Serv
         error: sessionError,
     } = useSession(updates);
     const { data: torrents } = useTorrentList(updates, tableRequiredFields);
+
+    useEffect(() => {
+        diag(`session loading=${sessionIsLoading} error=${sessionIsError}`, sessionIsError);
+    }, [sessionIsLoading, sessionIsError]);
+    const torrentsState = torrents === undefined ? "none" : torrents.length > 0 ? "filled" : "empty";
+    useEffect(() => {
+        diag(`list data ${torrentsState}`, true);
+        if (torrentsState === "filled") {
+            requestAnimationFrame(() => {
+                diag("list painted", true);
+            });
+        }
+    }, [torrentsState]);
 
     const [currentTorrent, setCurrentTorrentInt] = useState<number>();
     const setCurrentTorrent = useCallback(

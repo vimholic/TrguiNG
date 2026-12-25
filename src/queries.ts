@@ -24,10 +24,22 @@ import type { SessionInfo, TorrentActionMethodsType, TorrentAddParams, Transmiss
 import { useTransmissionClient } from "rpc/client";
 import type { Torrent, TorrentBase } from "rpc/torrent";
 import { processTorrent } from "rpc/torrent";
+import { diag } from "diag";
 import type { TorrentMutableFieldsType, TorrentFieldsType, TorrentAllFieldsType } from "rpc/transmission";
 const { TAURI, appWindow } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
-export const queryClient = new QueryClient();
+// Test build: retry failed requests quickly (0.3s, 0.6s, 1.2s, 2.4s) instead of the default 1s, 2s, 4s.
+export const queryClient = new QueryClient({
+    defaultOptions: {
+        queries: {
+            retry: (failureCount, error) => {
+                diag(`query failed #${failureCount + 1}: ${error instanceof Error ? error.message : String(error)}`, true);
+                return failureCount < 4;
+            },
+            retryDelay: (attempt) => Math.min(300 * 2 ** attempt, 5000),
+        },
+    },
+});
 
 const TorrentKeys = {
     all: (server: string) => [server, "torrent"] as const,
@@ -140,9 +152,14 @@ export function useTorrentList(enabled: boolean, fields: TorrentFieldsType[]) {
                 }
             }
 
+            const started = performance.now();
             const [torrents] = await client.getTorrents(fields);
-            return await Promise.all(torrents.map(
+            const received = performance.now();
+            const result = await Promise.all(torrents.map(
                 async (t: TorrentBase) => await processTorrent(t, false, prefixesRe, client)));
+            const total = performance.now() - started;
+            diag(`list ${torrents.length} torrents, ${fields.length} fields: received ${Math.round(received - started)}ms, processed ${Math.round(total)}ms`, total > 1000);
+            return result;
         }, [client, fields, prefixesRe, serverConfig.name, serverConfig.diffPolling]),
     });
 }

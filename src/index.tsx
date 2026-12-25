@@ -22,6 +22,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import React, { lazy, Suspense, useContext } from "react";
 import type { CSSProperties } from "react";
+import { diag } from "diag";
 const { TAURI, appWindow, invoke } = await import(/* webpackChunkName: "taurishim" */"taurishim");
 
 const TauriApp = lazy(async () => await import("components/app"));
@@ -171,7 +172,9 @@ async function run(config: Config) {
     if (TAURI) {
         setupTauriEvents(config, app);
 
+        diag(`config read, local time ${new Date().toLocaleString()}`);
         await restoreWindow(config);
+        diag("window restored");
     } else {
         setupWebEvents(config);
     }
